@@ -12,7 +12,8 @@ concurrency:
 
 permissions:
   id-token: write # Required for OIDC
-  contents: write # Commit the published version back to main
+  contents: write # Push a branch with the published version
+  pull-requests: write # Open the version update PR
 
 jobs:
   npm-publish:
@@ -58,6 +59,7 @@ jobs:
         run: npm run build
 
       - name: Publish to NPM
+        id: npm-publish
         run: npm publish --access public
 
       - name: Check out main for version update
@@ -66,10 +68,11 @@ jobs:
           ref: main
           path: version-sync
 
-      - name: Commit published version to main
+      - name: Open version update pull request
         working-directory: version-sync
         env:
           HUSKY: '0'
+          GH_TOKEN: ${{ github.token }}
         run: |
           CURRENT_VERSION=$(node -p "JSON.parse(require('node:fs').readFileSync('package.json', 'utf8')).version")
           LATEST_VERSION=$(printf '%s\n' "$CURRENT_VERSION" "$RELEASE_VERSION" | sort -V | tail -n 1)
@@ -78,21 +81,49 @@ jobs:
             exit 0
           fi
 
-          npm version "$RELEASE_VERSION" --no-git-tag-version --allow-same-version --ignore-scripts
-          if git diff --quiet -- package.json package-lock.json; then
+          if [ "$CURRENT_VERSION" = "$RELEASE_VERSION" ]; then
             echo "main already has version $RELEASE_VERSION"
             exit 0
           fi
 
+          BRANCH="release/version-$RELEASE_VERSION"
+          EXISTING_PR=$(gh pr list --base main --head "$BRANCH" --state open --json url --jq '.[0].url // empty')
+          if [ -n "$EXISTING_PR" ]; then
+            echo "Version update PR already exists: $EXISTING_PR"
+            exit 0
+          fi
+
+          # Reuse a branch left behind if a previous PR creation attempt failed.
+          git fetch origin "refs/heads/*:refs/remotes/origin/*"
+          if git show-ref --verify --quiet "refs/remotes/origin/$BRANCH"; then
+            git switch --create "$BRANCH" "origin/$BRANCH"
+          else
+            git switch --create "$BRANCH"
+          fi
+
+          npm version "$RELEASE_VERSION" --no-git-tag-version --allow-same-version --ignore-scripts
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add package.json package-lock.json
-          git commit -m "chore: bump version to $RELEASE_VERSION"
-          git pull --rebase origin main
-          git push origin HEAD:main
+          if ! git diff --quiet -- package.json package-lock.json; then
+            git add package.json package-lock.json
+            git commit -m "chore: bump version to $RELEASE_VERSION"
+          fi
+          git push origin "HEAD:refs/heads/$BRANCH"
+
+          BODY_FILE="$RUNNER_TEMP/version-update-pr.md"
+          cat > "$BODY_FILE" <<EOF
+          Updates package.json and package-lock.json to $RELEASE_VERSION after successful npm publishing.
+
+          Release: https://github.com/$GITHUB_REPOSITORY/releases/tag/ts-v$RELEASE_VERSION
+
+          Validation: the release workflow built and published this version successfully. Merge after the required PR checks pass.
+          EOF
+          gh pr create --base main --head "$BRANCH" \
+            --title "chore: bump version to $RELEASE_VERSION" \
+            --body-file "$BODY_FILE"
 
       - name: Update Homebrew Formula
-        if: success()
+        if: ${{ !cancelled() && steps.npm-publish.outcome == 'success' }}
         env:
           GH_PAT: ${{ secrets.GH_PAT_SECRET }}
         run: |
