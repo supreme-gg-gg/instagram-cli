@@ -1,34 +1,40 @@
-# This workflow will publish the TypeScript package to NPM when a tag matching ts-v*.*.* is pushed
+# Publish stable TypeScript releases created through GitHub's release page.
 
 name: Build and Publish TypeScript Package
 
 on:
-  push:
-    tags:
-      # Only match formal releases (ts-v1.0.4), not beta/alpha (ts-v1.0.4-beta)
-      - 'ts-v[0-9]+.[0-9]+.[0-9]+'
-  # Removed release trigger to avoid duplication
-  # release:
-  #   types: [published]
-  workflow_dispatch:
+  release:
+    types: [published]
+
+concurrency:
+  group: typescript-release
+  cancel-in-progress: false
 
 permissions:
   id-token: write # Required for OIDC
-  contents: read
+  contents: write # Commit the published version back to main
 
 jobs:
   npm-publish:
     runs-on: ubuntu-latest
-    # Only run if tag matches ts-v*.*.* pattern
     if: >
-      (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/ts-v')) ||
-      (github.event_name == 'release' && startsWith(github.event.release.tag_name, 'ts-v'))
+      ${{ !github.event.release.prerelease &&
+      startsWith(github.event.release.tag_name, 'ts-v') }}
 
     environment:
       name: npm-release
 
     steps:
       - uses: actions/checkout@v4
+
+      - name: Validate release version
+        shell: bash
+        run: |
+          if [[ ! "$GITHUB_REF_NAME" =~ ^ts-v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
+            echo "Expected a stable release tag: ts-vX.Y.Z"
+            exit 1
+          fi
+          echo "RELEASE_VERSION=${GITHUB_REF_NAME#ts-v}" >> "$GITHUB_ENV"
 
       - uses: actions/setup-node@v4
         with:
@@ -42,18 +48,55 @@ jobs:
         # Ensure npm 11.5.1 or later for trusted publishing
         run: npm install -g npm@11.5.1
 
-      - name: Install dependencies and build
-        run: npm ci && npm run build
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Set package version from release tag
+        run: npm version "$RELEASE_VERSION" --no-git-tag-version --allow-same-version
+
+      - name: Build
+        run: npm run build
 
       - name: Publish to NPM
         run: npm publish --access public
+
+      - name: Check out main for version update
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          path: version-sync
+
+      - name: Commit published version to main
+        working-directory: version-sync
+        env:
+          HUSKY: '0'
+        run: |
+          CURRENT_VERSION=$(node -p "JSON.parse(require('node:fs').readFileSync('package.json', 'utf8')).version")
+          LATEST_VERSION=$(printf '%s\n' "$CURRENT_VERSION" "$RELEASE_VERSION" | sort -V | tail -n 1)
+          if [ "$LATEST_VERSION" != "$RELEASE_VERSION" ]; then
+            echo "main is already at $CURRENT_VERSION; skipping older version $RELEASE_VERSION"
+            exit 0
+          fi
+
+          npm version "$RELEASE_VERSION" --no-git-tag-version --allow-same-version --ignore-scripts
+          if git diff --quiet -- package.json package-lock.json; then
+            echo "main already has version $RELEASE_VERSION"
+            exit 0
+          fi
+
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add package.json package-lock.json
+          git commit -m "chore: bump version to $RELEASE_VERSION"
+          git pull --rebase origin main
+          git push origin HEAD:main
 
       - name: Update Homebrew Formula
         if: success()
         env:
           GH_PAT: ${{ secrets.GH_PAT_SECRET }}
         run: |
-          VERSION=${GITHUB_REF#refs/tags/ts-v}
+          VERSION="$RELEASE_VERSION"
           URL="https://registry.npmjs.org/@i7m/instagram-cli/-/instagram-cli-${VERSION}.tgz"
 
           # Wait for NPM package to propagate and compute SHA256
