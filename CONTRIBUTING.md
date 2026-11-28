@@ -76,7 +76,9 @@ Once you're done with your changes:
 
 You don't need to worry about changing version numbers; maintainers will handle that during the release process.
 
-Releases are created manually through GitHub's release page. TypeScript client is tagged with `ts-vX.Y.Z`.
+Releases are created manually through GitHub's release page. Select the commit to release (normally the latest `main`), create a tag named `ts-vX.Y.Z`, and publish a stable release. Drafts and prereleases do not publish to npm.
+
+The release workflow sets `package.json` and `package-lock.json` to the tag's version before building and publishing to npm. After npm publishing succeeds, it commits those version updates to `main` and updates the Homebrew formula. No manual version edit is needed. An older release will not lower the version on `main`.
 
 **Semantic Versioning:**
 
