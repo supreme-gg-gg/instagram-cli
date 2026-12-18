@@ -82,3 +82,16 @@ index 42ec5a0..2a26afe 100644
          });
      }
      async broadcastReel(options) {
+diff --git a/node_modules/instagram-private-api/dist/repositories/direct-thread.repository.js b/node_modules/instagram-private-api/dist/repositories/direct-thread.repository.js
+index 0393e4c..2601bb1 100644
+--- a/node_modules/instagram-private-api/dist/repositories/direct-thread.repository.js
++++ b/node_modules/instagram-private-api/dist/repositories/direct-thread.repository.js
+@@ -169,7 +169,7 @@ class DirectThreadRepository extends repository_1.Repository {
+         return body;
+     }
+     async broadcast(options) {
+-        const mutationToken = new Chance().guid();
++        const mutationToken = ((BigInt(Date.now()) << 22n) | BigInt(Math.floor(Math.random() * 4194304))).toString();
+         const recipients = options.threadIds || options.userIds;
+         const recipientsType = options.threadIds ? 'thread_ids' : 'recipient_users';
+         const recipientsIds = recipients instanceof Array ? recipients : [recipients];
