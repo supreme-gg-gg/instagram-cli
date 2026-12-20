@@ -513,6 +513,16 @@ class MockClient extends EventEmitter {
 		return userStories;
 	}
 
+	async postStory(
+		filePath: string,
+		_options?: {closeFriends?: boolean},
+	): Promise<void> {
+		await new Promise(resolve => {
+			setTimeout(resolve, 300);
+		});
+		logger.info(`Mock: Posted story from ${filePath}`);
+	}
+
 	async markStoriesAsSeen(stories: Story[]): Promise<void> {
 		// Simulate marking stories as seen
 		await new Promise(resolve => {
