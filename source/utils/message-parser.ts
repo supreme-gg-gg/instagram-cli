@@ -135,13 +135,18 @@ type XmaMediaShare = {
 	serialized_content_ref?: string;
 };
 
+type XmaClip = ThreadGenericMessageItem & {
+	item_type: 'xma_clip';
+};
+
 type RealChatItem =
 	| ThreadCommonMessageItem
 	| RealLinkMessageItem
 	| ActionLogItem
 	| MediaShareItem
 	| XmaLinkItem
-	| XmaMediaShareItem;
+	| XmaMediaShareItem
+	| XmaClip;
 
 type RawRepliedToMessage = {
 	item_id: string;
@@ -515,6 +520,7 @@ export function parseMessageItem(
 		}
 
 		// Reels and RavenMedia (disappearing) remain as brainrot blockers
+		case 'xma_clip':
 		case MessageSyncMessageTypes.RavenMedia:
 		case MessageSyncMessageTypes.ReelShare: {
 			return {
