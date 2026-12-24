@@ -108,11 +108,19 @@ type MediaShareItem = ThreadGenericMessageItem & {
 	direct_media_share?: RawMediaSharePayload;
 };
 
+type XmaLinkItem = ThreadGenericMessageItem & {
+	item_type: 'xma_link';
+	xma_link: Array<{
+		target_url: string;
+	}>;
+};
+
 type RealChatItem =
 	| ThreadCommonMessageItem
 	| RealLinkMessageItem
 	| ActionLogItem
-	| MediaShareItem;
+	| MediaShareItem
+	| XmaLinkItem;
 
 type RawRepliedToMessage = {
 	item_id: string;
@@ -322,6 +330,27 @@ export function parseMessageItem(
 					image_versions2: media.image_versions2,
 					video_versions: media.video_versions,
 				},
+			};
+		}
+
+		case 'xma_link': {
+			const url = item.xma_link?.[0]?.target_url;
+			if (url) {
+				const parsed = parseInstagramRedirectUrl(url);
+				return {
+					...baseMessage,
+					itemType: 'link',
+					link: {
+						text: item.text ?? parsed,
+						url: parsed,
+					},
+				};
+			}
+
+			return {
+				...baseMessage,
+				itemType: 'placeholder',
+				text: '[Sent a link]',
 			};
 		}
 
