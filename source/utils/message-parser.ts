@@ -115,12 +115,33 @@ type XmaLinkItem = ThreadGenericMessageItem & {
 	}>;
 };
 
+type XmaMediaShareItem = ThreadGenericMessageItem & {
+	item_type: 'xma_media_share';
+	xma_media_share: XmaMediaShare[];
+};
+
+type XmaMediaShare = {
+	title_text?: string;
+	preview_url_info?: {
+		url: string;
+		fallback: {
+			url: string;
+		};
+		width: number;
+		height: number;
+	};
+	header_icon_url?: string;
+	ig_product_type?: number;
+	serialized_content_ref?: string;
+};
+
 type RealChatItem =
 	| ThreadCommonMessageItem
 	| RealLinkMessageItem
 	| ActionLogItem
 	| MediaShareItem
-	| XmaLinkItem;
+	| XmaLinkItem
+	| XmaMediaShareItem;
 
 type RawRepliedToMessage = {
 	item_id: string;
@@ -199,6 +220,65 @@ function parseReactions(
 	}
 
 	return parsed.length > 0 ? parsed : undefined;
+}
+
+/**
+ * Helper function to convert media share in xma format into a Post the UI can render
+ */
+function xmaMediaShareToPost(item: XmaMediaShareItem): Post | undefined {
+	const xma = item.xma_media_share[0];
+	if (!xma) return undefined;
+
+	if (!xma.serialized_content_ref) return undefined;
+	const ref = JSON.parse(xma.serialized_content_ref) as {
+		username?: string;
+		fetch_params?: {
+			media_igid?: string;
+		};
+	};
+
+	const {username, fetch_params: {media_igid: id} = {}} = ref;
+	if (!id || !username) return undefined;
+
+	/*
+	 * api returns the following values for the ig_product type:
+	 * carousel -> 9
+	 * carousel with a video slide -> 9
+	 * image -> 2
+	 * video/reel -> 16
+	 */
+	const mediaTypes: Record<number, number> = {
+		9: 8,
+		2: 1,
+		16: 2,
+	};
+	const mediaType = mediaTypes[xma.ig_product_type ?? 0] ?? 1;
+
+	return {
+		id,
+		media_type: mediaType,
+		image_versions2: xma.preview_url_info
+			? {
+					candidates: [
+						{
+							url: xma.preview_url_info.url,
+							width: xma.preview_url_info.width,
+							height: xma.preview_url_info.height,
+						},
+					],
+				}
+			: undefined,
+		user: {
+			pk: 0,
+			username,
+			profilePicUrl: xma.header_icon_url,
+		},
+		taken_at: Math.floor(Number(item.timestamp) / 1_000_000),
+		// api response does not contain like count and comment count
+		like_count: 0,
+		comment_count: 0,
+		caption: xma.title_text ? {text: xma.title_text} : undefined,
+	};
 }
 
 /**
@@ -389,6 +469,23 @@ export function parseMessageItem(
 				...baseMessage,
 				itemType: 'placeholder',
 				text: '[Sent a ❤️]',
+			};
+		}
+
+		case 'xma_media_share': {
+			const post = xmaMediaShareToPost(item);
+			if (!post) {
+				return {
+					...baseMessage,
+					itemType: 'placeholder',
+					text: '[Shared a post]',
+				};
+			}
+
+			return {
+				...baseMessage,
+				itemType: 'media_share',
+				mediaSharePost: post,
 			};
 		}
 
