@@ -26,6 +26,7 @@ test.before(async () => {
 	await fs.writeFile(path.join(directory, "it's here.txt"), 'single');
 	await fs.writeFile(path.join(directory, 'say "hi".txt'), 'double');
 	await fs.writeFile(path.join(directory, 'photo one.png'), pngBytes);
+	await fs.writeFile(path.join(directory, 'two.png'), pngBytes);
 });
 
 test.after.always(async () => {
@@ -210,4 +211,36 @@ test('path inside normal text is not embedded', async t => {
 	});
 	t.deepEqual(photos, []);
 	t.is(result, text);
+});
+
+test('a photo that cannot be uploaded does not become a message', async t => {
+	const client = {
+		async sendPhoto() {
+			throw new Error('No connection');
+		},
+	} as unknown as InstagramClient;
+	await t.throwsAsync(
+		preprocessMessage(`look #"${directory}/photo one.png"`, {
+			client,
+			threadId: 't',
+		}),
+		{message: 'photo one.png: No connection'},
+	);
+});
+
+test('a photo that cannot be uploaded stops the others', async t => {
+	const {client, photos} = makeClient();
+	const sendPhoto = client.sendPhoto.bind(client);
+	client.sendPhoto = async (threadId, filePath) => {
+		if (photos.length > 0) throw new Error('No connection');
+		return sendPhoto(threadId, filePath);
+	};
+
+	const one = `#"${directory}/photo one.png"`;
+	const two = `#${directory}/two.png`;
+	await t.throwsAsync(
+		preprocessMessage(`${one} ${two} ${one}`, {client, threadId: 't'}),
+		{message: 'two.png: No connection (the photos before it were sent)'},
+	);
+	t.is(photos.length, 1);
 });

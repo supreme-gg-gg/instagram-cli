@@ -41,6 +41,7 @@ import {
 	getBestMediaUrl,
 } from './utils/message-parser.js';
 import {createContextualLogger} from './utils/logger.js';
+import {sendUploadedPhoto, toJpeg, uploadPhoto} from './utils/photo-upload.js';
 import {
 	CaaLogin,
 	type CaaLoginOutcome,
@@ -861,13 +862,9 @@ export class InstagramClient extends EventEmitter {
 
 	public async sendPhoto(threadId: string, filePath: string): Promise<string> {
 		try {
-			const fileBuffer = await fs.promises.readFile(filePath);
-			const result = await this.ig.entity
-				.directThread(threadId)
-				.broadcastPhoto({
-					file: fileBuffer,
-				});
-			return extractItemId(result);
+			const jpeg = await toJpeg(await fs.promises.readFile(filePath));
+			const mediaId = await uploadPhoto(this.ig, jpeg);
+			return await sendUploadedPhoto(this.ig, threadId, mediaId);
 		} catch (error) {
 			this.logger.error('Failed to send photo', error);
 			throw error;

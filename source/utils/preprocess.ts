@@ -39,6 +39,7 @@ export async function preprocessMessage(
 		/(#"([^#"]*[./~][^#"]*)")|(#'([^#']*[./~][^#']*)')|(#([^\s#]*[./~][^\s#]*))/g;
 	const matches = [...processedText.matchAll(filePathRegex)];
 
+	let photosSent = 0;
 	for (const match of matches) {
 		const rawFilePath = match[0];
 		if (!rawFilePath) continue;
@@ -50,6 +51,7 @@ export async function preprocessMessage(
 		if (filePath.length === 0) continue;
 
 		const absolutePath = resolveUserPath(filePath);
+		let imagePath: string | undefined;
 
 		try {
 			// eslint-disable-next-line no-await-in-loop
@@ -59,11 +61,8 @@ export async function preprocessMessage(
 			);
 
 			if (fileType?.mime.startsWith('image/')) {
-				// It's an image, upload it and remove the tag from the text
-				// eslint-disable-next-line no-await-in-loop
-				await context.client.sendPhoto(context.threadId, absolutePath);
-				logger.info(`Uploaded image: ${path.basename(absolutePath)}`);
-				processedText = processedText.replace(match[0], ''); // Remove the #<path> part
+				// It's an image: upload it below and remove the tag from the text
+				imagePath = absolutePath;
 			} else {
 				// Assume it could be a text file if not identified as a known binary type that isn't an image.
 				// We'll read it and check for binary content.
@@ -90,6 +89,24 @@ export async function preprocessMessage(
 			const errorMessage =
 				error instanceof Error ? error.message : 'Unknown error';
 			logger.warn(`Failed to process file ${absolutePath}: ${errorMessage}`);
+		}
+
+		if (imagePath) {
+			const name = path.basename(imagePath);
+			try {
+				// eslint-disable-next-line no-await-in-loop
+				await context.client.sendPhoto(context.threadId, imagePath);
+			} catch (error) {
+				// Nothing else is sent, least of all the path as a message
+				const reason = error instanceof Error ? error.message : 'Unknown error';
+				const others =
+					photosSent > 0 ? ' (the photos before it were sent)' : '';
+				throw new Error(`${name}: ${reason}${others}`, {cause: error});
+			}
+
+			photosSent++;
+			logger.info(`Uploaded image: ${name}`);
+			processedText = processedText.replace(rawFilePath, ''); // Remove the #<path> part
 		}
 	}
 
