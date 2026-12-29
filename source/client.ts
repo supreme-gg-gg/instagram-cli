@@ -746,7 +746,12 @@ export class InstagramClient extends EventEmitter {
 	public async getMessages(
 		threadId: string,
 		cursor?: string,
-	): Promise<{messages: Message[]; cursor: string | undefined}> {
+	): Promise<{
+		messages: Message[];
+		cursor: string | undefined;
+		/** The newest item of the page, also when it is not shown, like a reaction */
+		lastItemId?: string;
+	}> {
 		try {
 			const thread = this.ig.feed.directThread({
 				thread_id: threadId,
@@ -766,6 +771,7 @@ export class InstagramClient extends EventEmitter {
 			return {
 				messages: messages.reverse(),
 				cursor: thread.cursor,
+				lastItemId: items[0]?.item_id,
 			};
 		} catch (error) {
 			this.logger.error('Failed to fetch messages', error);
