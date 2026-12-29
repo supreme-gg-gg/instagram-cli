@@ -1100,7 +1100,8 @@ export class InstagramClient extends EventEmitter {
 		});
 
 		this.realtime.on('message', (wrapper: any) => {
-			this.logger.debug(`Received MQTT "message": ${JSON.stringify(wrapper)}`);
+			// Only the type: the rest is what people write to each other
+			this.logger.debug(`Received MQTT "message": ${wrapper.delta_type}`);
 			// Handle reaction events
 			if (
 				wrapper.delta_type === 'deltaCreateReaction' &&
@@ -1111,9 +1112,7 @@ export class InstagramClient extends EventEmitter {
 				if (reactionData) {
 					this.emit('reaction', reactionData);
 				} else {
-					this.logger.warn(
-						`Failed to parse realtime reaction event: ${JSON.stringify(wrapper)}`,
-					);
+					this.logger.warn('Failed to parse a realtime reaction event');
 				}
 			} else if (wrapper.delta_type === 'deltaNewMessage') {
 				// Handle regular message events
