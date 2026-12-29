@@ -58,6 +58,9 @@ export default function ChatView({
 	// can read the latest thread list without resubscribing on every update.
 	const threadsRef = useRef(chatState.threads);
 	threadsRef.current = chatState.threads;
+	// Goes up when a thread is opened or left: what loads late for an old one
+	// says nothing about what came after
+	const visitRef = useRef(0);
 
 	const [currentView, setCurrentView] = useState<'threads' | 'chat'>('threads');
 	const [realtimeStatus, setRealtimeStatus] =
@@ -117,6 +120,8 @@ export default function ChatView({
 		async (thread: Thread) => {
 			if (!client) return;
 
+			visitRef.current += 1;
+			const visit = visitRef.current;
 			if (searchMode) {
 				exitSearchMode();
 			}
@@ -140,6 +145,7 @@ export default function ChatView({
 					try {
 						// Ensure thread will resolve the "virtual" thread if it exists
 						const realThread = await client.ensureThread(userPk);
+						if (visitRef.current !== visit) return;
 						threadId = realThread.id;
 						// Update current thread with real details
 						setChatState(previous => ({
@@ -155,7 +161,9 @@ export default function ChatView({
 					}
 				}
 
-				const {messages, cursor} = await client.getMessages(threadId);
+				const {messages, cursor, lastItemId} =
+					await client.getMessages(threadId);
+				if (visitRef.current !== visit) return;
 
 				setChatState(previous => ({
 					...previous,
@@ -164,10 +172,11 @@ export default function ChatView({
 					messageCursor: cursor,
 				}));
 
-				// Mark thread as seen
-				const lastMessage = messages.at(-1);
+				// Mark thread as seen. If the last thing is a like, which is not among
+				// the messages, marking the last message would leave the thread unread
+				const lastId = lastItemId ?? messages.at(-1)?.id;
 
-				if (lastMessage?.id) {
+				if (lastId) {
 					// Mark as read in local and remote states
 					setChatState(previous => ({
 						...previous,
@@ -179,9 +188,10 @@ export default function ChatView({
 								? {...previous.currentThread, unread: false}
 								: previous.currentThread,
 					}));
-					await client.markThreadAsSeen(threadId, lastMessage.id);
+					await client.markThreadAsSeen(threadId, lastId);
 				}
 			} catch (error) {
+				if (visitRef.current !== visit) return;
 				setChatState(previous => ({
 					...previous,
 					error:
@@ -591,10 +601,12 @@ export default function ChatView({
 					selectedMessageIndex: undefined,
 				}));
 			} else {
+				visitRef.current += 1;
 				setCurrentView('threads');
 				setChatState(previous => ({
 					...previous,
 					currentThread: undefined,
+					loading: false,
 					messages: [],
 					selectedMessageIndex: undefined,
 					isSelectionMode: false,
