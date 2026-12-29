@@ -181,8 +181,9 @@ class Logger {
 			if (debugEnv) {
 				debugModule.enable(debugEnv);
 			} else {
-				// Enable all ig:* namespaces by default for comprehensive API logging
-				debugModule.enable('ig:*');
+				// Enable all ig:* namespaces by default for comprehensive API logging,
+				// except the one with everything people write to each other
+				debugModule.enable('ig:*,-ig:mqtt:realtime:message');
 			}
 
 			this.debugHookInstalled = true;

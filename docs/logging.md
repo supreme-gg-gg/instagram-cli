@@ -56,7 +56,7 @@ The logging system automatically integrates with the `debug` library used by `in
 
 ### How It Works
 
-1. By default, all API logs (namespace `ig:*`) are enabled automatically
+1. By default, all API logs (namespace `ig:*`) are enabled automatically, except `ig:mqtt:realtime:message`: it holds the full text of the messages you receive. Enable it with `DEBUG=ig:*` when you need it
 2. API logs are redirected from stderr to the log file
 3. You can still use the `DEBUG` environment variable to customize which namespaces are logged
 
@@ -80,7 +80,7 @@ To enable all debug output including other libraries:
 DEBUG=* instagram-cli chat
 ```
 
-**Note**: By default, if `DEBUG` is not set, the logger enables `ig:*` automatically to provide comprehensive API logging.
+**Note**: By default, if `DEBUG` is not set, the logger enables `ig:*,-ig:mqtt:realtime:message` automatically: comprehensive API logging without the content of your messages.
 
 ## Using the Logger in Code
 
