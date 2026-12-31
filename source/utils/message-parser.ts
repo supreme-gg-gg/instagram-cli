@@ -231,33 +231,31 @@ function parseReactions(
  * Helper function to convert media share in xma format into a Post the UI can render
  */
 function xmaMediaShareToPost(item: XmaMediaShareItem): Post | undefined {
-	const xma = item.xma_media_share[0];
+	const xma = item.xma_media_share?.[0];
 	if (!xma) return undefined;
 
 	if (!xma.serialized_content_ref) return undefined;
-	const ref = JSON.parse(xma.serialized_content_ref) as {
+
+	let ref: {
 		username?: string;
 		fetch_params?: {
 			media_igid?: string;
 		};
-	};
+	} = {};
+	try {
+		const parsed: unknown = JSON.parse(xma.serialized_content_ref);
+		if (typeof parsed !== 'object' || parsed === null) return undefined;
+		ref = parsed as typeof ref;
+	} catch {
+		return undefined;
+	}
 
 	const {username, fetch_params: {media_igid: id} = {}} = ref;
 	if (!id || !username) return undefined;
 
-	/*
-	 * api returns the following values for the ig_product type:
-	 * carousel -> 9
-	 * carousel with a video slide -> 9
-	 * image -> 2
-	 * video/reel -> 16
-	 */
-	const mediaTypes: Record<number, number> = {
-		9: 8,
-		2: 1,
-		16: 2,
-	};
-	const mediaType = mediaTypes[xma.ig_product_type ?? 0] ?? 1;
+	// temporary fix, as the api response does not send the carousel or video data
+
+	const mediaType = 1;
 
 	return {
 		id,
